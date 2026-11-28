@@ -29,7 +29,7 @@ jobs:
           distribution: temurin
           java-version: '21'
           cache: maven
-      - run: sh mvnw -B -ntp verify
+      - run: ./mvnw -B -ntp verify
       - run: python3 scripts/check-test-results.py
       - uses: actions/upload-artifact@v4
         if: always()

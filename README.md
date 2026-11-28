@@ -86,7 +86,7 @@ See [reader API details](services/price_reader/README) and [the executable smoke
 With JDK 21 and Docker running:
 
 ```bash
-sh mvnw -B -ntp verify
+./mvnw -B -ntp verify
 python3 scripts/check-test-results.py
 ```
 
