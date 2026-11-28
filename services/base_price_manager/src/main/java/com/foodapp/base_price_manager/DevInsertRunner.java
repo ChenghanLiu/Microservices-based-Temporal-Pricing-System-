@@ -10,7 +10,7 @@ import com.foodapp.base_price_manager.common.time.ClockProvider;
 import java.math.BigDecimal;
 
 @Component
-@Profile("dev")
+@Profile("manual-demo")
 public class DevInsertRunner implements CommandLineRunner {
 
     private final BasePriceChangeRequestWriteRepository writeRepository;

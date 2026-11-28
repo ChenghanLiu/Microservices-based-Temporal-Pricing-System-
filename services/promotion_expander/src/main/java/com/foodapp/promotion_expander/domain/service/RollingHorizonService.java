@@ -11,12 +11,17 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
+import java.util.HashSet;
+import java.util.UUID;
 
 @Service
 @Slf4j
@@ -25,6 +30,7 @@ public class RollingHorizonService {
     private final ExpanderTrackerRepository tracker;
     private final TimeSliceRepository repo;
     private final SlicingEngine engine;
+    private final PlatformTransactionManager transactionManager;
 
     @Value("${expander.horizontal-days:30}")
     private int horizonDays;
@@ -44,6 +50,7 @@ public class RollingHorizonService {
 
         long totalProcessed = 0;
         boolean hasMore = true;
+        Set<UUID> attempted = new HashSet<>();
 
         // Loop until we have processed all promotions needing extension
         while (hasMore) {
@@ -56,13 +63,17 @@ public class RollingHorizonService {
                 break;
             }
 
+            boolean progressed = false;
             for (ExpanderTrackerEntity entity : candidates) {
+                if (!attempted.add(entity.getPromotionId())) continue;
+                progressed = true;
                 try {
                     processSingleExtension(entity, targetHorizon);
                 } catch (Exception e) {
                     log.error("Failed to extend promotion {}. Skipping.", entity.getPromotionId(), e);
                 }
             }
+            if (!progressed) break;
 
             totalProcessed += candidates.size();
             log.info("Rolling Job: Processed {} promotions so far...", totalProcessed);
@@ -70,8 +81,18 @@ public class RollingHorizonService {
         log.info("Nightly Rolling Job Completed. Total Processed: {}", totalProcessed);
     }
 
-    @Transactional
     public void processSingleExtension(ExpanderTrackerEntity entity, LocalDate targetHorizon) {
+        // A transaction template also applies when the scheduler calls this method on
+        // the same bean. Reload under lock so a concurrent Kafka update cannot race it.
+        new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
+            ExpanderTrackerEntity current = tracker.findByIdForUpdate(entity.getPromotionId());
+            if (current != null && current.getStatus() == com.foodapp.promotion_expander.domain.model.enums.PromotionStatus.ACTIVE) {
+                extendLocked(current, targetHorizon);
+            }
+        });
+    }
+
+    private void extendLocked(ExpanderTrackerEntity entity, LocalDate targetHorizon) {
         if (entity.getValidStart().isAfter(targetHorizon)) {
             log.debug("Skipping future promotion {}. Start {} > Horizon {}",
                     entity.getPromotionId(), entity.getValidStart(), targetHorizon);
@@ -95,8 +116,8 @@ public class RollingHorizonService {
         // compute the clip start and end
 
         // Include the end day
-        Instant clipStart = entity.getValidStart().atStartOfDay(ZoneId.of("UTC")).toInstant();
-        Instant clipEnd = entity.getValidEnd().plusDays(1).atStartOfDay(ZoneId.of("UTC")).toInstant();
+        Instant clipStart = entity.getValidStartTime();
+        Instant clipEnd = entity.getValidEndTime();
 
         List<TimeSlice> slices = engine.expand(
                 entity.getRules(),
@@ -107,19 +128,19 @@ public class RollingHorizonService {
         );
 
         if(!slices.isEmpty()) {
-            List<TimeSliceEntity> entities = slices.stream().map(this::domainToEntity).toList();
+            List<TimeSliceEntity> entities = slices.stream().map(slice -> domainToEntity(slice, entity)).toList();
             repo.insertBatch(entities);
         }
 
         tracker.updateCoveredUntil(entity.getPromotionId(), rangeEnd);
     }
 
-    private TimeSliceEntity domainToEntity(TimeSlice slice) {
+    private TimeSliceEntity domainToEntity(TimeSlice slice, ExpanderTrackerEntity trackerEntity) {
         return TimeSliceEntity.builder()
-                //.id(UUID.randomUUID())
-                .promotionId(slice.getPromotionId())
+                .id(UUID.randomUUID())
+                .promotionId(trackerEntity.getPromotionId())
                 // Use the tracker version or rules version
-                .version(slice.getVersion()) // Simplify for batch, or fetch from rules
+                .version(trackerEntity.getLastProcessedVersion())
                 .sliceDate(slice.getDate())
                 .startTime(slice.getStart())
                 .endTime(slice.getEnd())

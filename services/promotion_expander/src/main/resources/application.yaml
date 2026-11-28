@@ -1,13 +1,13 @@
 spring:
   datasource:
-    url: jdbc:postgresql://localhost:5433/expander_db
-    username: admin
-    password: promo123!
+    url: ${DB_URL:jdbc:postgresql://localhost:5433/expander_db}
+    username: ${DB_USERNAME:admin}
+    password: ${DB_PASSWORD}
     driver-class-name: org.postgresql.Driver
 
   kafka:
     # FIX: Change '9092' to 'localhost:9092'
-    bootstrap-servers: localhost:9092
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
     consumer:
       group-id: promotion-expander-group
       # latest is for Real-Time Dashboards & Metrics/Transient Notifications/High-Volume Log Sampling
@@ -28,12 +28,6 @@ mybatis:
   configuration:
     map-underscore-to-camel-case: true
 
-flyway:
-  enabled: true
-  baseline-on-migrate: true
-  locations: classpath:db/migration
-  validate-on-migrate: false  # Set to false temporarily for repair
-
 server:
   port: 8902
 
@@ -45,3 +39,9 @@ app:
   service:
     batch-size: 1000
     day-buffer: 1
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus

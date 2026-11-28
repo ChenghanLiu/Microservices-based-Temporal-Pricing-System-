@@ -53,7 +53,7 @@ public class PriceIntervalMapper {
                 domain.effectivePriceCent(),
                 domain.currency(),
                 domain.priceComponent().toString(),
-                domain.provenance().toString(),
+                domain.provenance() == null ? null : domain.provenance().toString(),
                 domain.calcHash()
         );
     }
@@ -62,11 +62,11 @@ public class PriceIntervalMapper {
             // ternary operator condition? true_output : false_output;
             // objectMapper.createObjectNode() => create an empty Json
             // objectMapper.readTree(json) => parse a given JSON string into a JsonNode structure
-            return json == null || json.isBlank()? objectMapper.createObjectNode() : objectMapper.readTree(json);
+            return json == null || json.isBlank() ? null : objectMapper.readTree(json);
         } catch (Exception ex){
             // catch the thrownException when the given string isn't Json, and return an empty Json
             // ensure this method only output json format
-            return objectMapper.createObjectNode();
+            throw new IllegalStateException("Stored price JSON is invalid", ex);
         }
     }
 }

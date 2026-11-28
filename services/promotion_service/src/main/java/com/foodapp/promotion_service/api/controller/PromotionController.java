@@ -15,6 +15,7 @@ import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
 import java.util.UUID;
+import java.security.Principal;
 
 @RestController
 @RequestMapping("/api/promotions")
@@ -25,14 +26,14 @@ public class PromotionController {
 
     @PostMapping("/create")
     @ResponseStatus(HttpStatus.CREATED)
-    public PromotionSummaryDtoResponse createPromotion(@RequestBody @Valid PromotionCreationDtoRequest dto) {
+    public PromotionSummaryDtoResponse createPromotion(@RequestBody @Valid PromotionCreationDtoRequest dto, Principal principal) {
         return PromotionSummaryDtoResponse.from(
                 activityService.create(
                         dto.name(),
                         dto.description(),
                         dto.startDate(),
                         dto.endDate(),
-                        dto.createdBy(),
+                        principal.getName(),
                         dto.templateId(),
                         dto.rules()
                 )
@@ -55,54 +56,55 @@ public class PromotionController {
     }
 
     @PutMapping("/update")
-    public PromotionDetailDtoResponse updateDetails(@RequestBody @Valid PromotionUpdateRequest request) {
-        PromotionDomain updated = activityService.updateDetails(request);
+    public PromotionDetailDtoResponse updateDetails(@RequestBody @Valid PromotionUpdateRequest request, Principal principal) {
+        PromotionDomain updated = activityService.updateDetails(new PromotionUpdateRequest(
+                request.id(), request.version(), request.name(), request.description(), request.startDate(),
+                request.endDate(), request.templateId(), request.ruleJson(), principal.getName()));
         return PromotionDetailDtoResponse.from(updated);
     }
 
     @PostMapping("/{id}/submit")
     public PromotionDetailDtoResponse submit(
             @PathVariable UUID id,
-            @RequestParam String submittedBy
+            Principal principal
     ) {
-        PromotionDomain domain = activityService.submit(id, submittedBy);
+        PromotionDomain domain = activityService.submit(id, principal.getName());
         return PromotionDetailDtoResponse.from(domain);
     }
 
     @PostMapping("/{id}/approve")
     public PromotionDetailDtoResponse approve(
             @PathVariable UUID id,
-            @RequestParam String reviewedBy
+            Principal principal
     ) {
-        PromotionDomain domain = activityService.approve(id, reviewedBy);
+        PromotionDomain domain = activityService.approve(id, principal.getName());
         return PromotionDetailDtoResponse.from(domain);
     }
 
     @PostMapping("/{id}/reject")
     public PromotionDetailDtoResponse reject(
             @PathVariable UUID id,
-            @RequestParam String reviewedBy
+            Principal principal
     ) {
-        PromotionDomain domain = activityService.reject(id, reviewedBy);
+        PromotionDomain domain = activityService.reject(id, principal.getName());
         return PromotionDetailDtoResponse.from(domain);
     }
 
     @PostMapping("/{id}/publish")
     public PromotionDetailDtoResponse publish(
             @PathVariable UUID id,
-            @RequestParam String publishedBy
+            Principal principal
     ) {
-        PromotionDomain domain = activityService.publish(id, publishedBy);
+        PromotionDomain domain = activityService.publish(id, principal.getName());
         return PromotionDetailDtoResponse.from(domain);
     }
 
     @PostMapping("/{id}/rollback")
     public PromotionDetailDtoResponse rollback(
             @PathVariable UUID id,
-            @RequestParam String rolledBackBy,
-            @RequestParam UserRole role
+            Principal principal
     ) {
-        PromotionDomain domain = activityService.rollBack(id, rolledBackBy, role);
+        PromotionDomain domain = activityService.rollBack(id, principal.getName(), UserRole.PUBLISHER);
         return PromotionDetailDtoResponse.from(domain);
     }
 

@@ -1,36 +1,40 @@
 server:
-  port: 8903
-
+  port: ${SERVER_PORT:8903}
 spring:
-  profiles:
-    active: dev
   application:
     name: base_price_manager
-
   datasource:
-    url: jdbc:postgresql://localhost:5432/promotion_db
-    username: admin
-    password: "promo123!"
-    driver-class-name: org.postgresql.Driver
-
+    url: ${BASE_PRICE_DB_URL:jdbc:postgresql://localhost:5432/base_price_db}
+    username: ${POSTGRES_USER:admin}
+    password: ${POSTGRES_PASSWORD}
   jpa:
     hibernate:
       ddl-auto: validate
     properties:
       hibernate:
-        dialect: org.hibernate.dialect.PostgreSQLDialect
         default_schema: base_price_manager
     open-in-view: false
-
   flyway:
     enabled: true
-    baseline-on-migrate: true
-    locations: classpath:db/migration
-    validate-on-migrate: false
     default-schema: base_price_manager
     schemas: base_price_manager
-
-logging:
-  level:
-    root: INFO
-    com.foodapp.base_price_manager: DEBUG
+    locations: classpath:db/migration
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    producer:
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.apache.kafka.common.serialization.StringSerializer
+      acks: all
+jwt:
+  secret: ${JWT_SECRET}
+app:
+  kafka:
+    topic: price-snapshot-interval-updates
+  outbox:
+    enabled: true
+    delay-ms: 1000
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info

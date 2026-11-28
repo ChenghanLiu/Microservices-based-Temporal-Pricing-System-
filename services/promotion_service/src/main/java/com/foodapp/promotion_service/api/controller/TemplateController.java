@@ -15,6 +15,7 @@ import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
 import java.util.UUID;
+import java.security.Principal;
 
 @RestController
 @RequestMapping("api/template")
@@ -27,7 +28,7 @@ public class TemplateController {
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     public TemplateDtoResponse createTemplate(
-            @RequestBody @Valid TemplateDtoRequest request
+            @RequestBody @Valid TemplateDtoRequest request, Principal principal
             ) {
 
         log.info("Create Template: {}", request);
@@ -36,7 +37,7 @@ public class TemplateController {
                 request.name(),
                 request.description(),
                 request.ruleJson(),
-                request.createdBy()
+                principal.getName()
         );
 
         return TemplateDtoResponse.from(domain);
@@ -59,7 +60,8 @@ public class TemplateController {
     }
 
     @PatchMapping
-    public TemplateDtoResponse updateTemplate(@RequestBody @Valid TemplateUpdateRequest request) {
+    public TemplateDtoResponse updateTemplate(@RequestBody @Valid TemplateUpdateRequest request, Principal principal) {
+        request.setCreatedBy(principal.getName());
         log.info("Update Template: {}", request);
 
         return TemplateDtoResponse.from(templateService.update(request));

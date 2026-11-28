@@ -48,11 +48,17 @@
     </update>
 
     <select id="findPendingBatch" resultMap="PromotionOutboxMap">
-        SELECT * FROM promotion_outbox
-        WHERE published_at IS NULL
-        ORDER BY id ASC
+        SELECT pending.* FROM promotion_outbox pending
+        WHERE pending.published_at IS NULL
+          AND NOT EXISTS (
+            SELECT 1 FROM promotion_outbox earlier
+            WHERE earlier.aggregate_id = pending.aggregate_id
+              AND earlier.published_at IS NULL
+              AND earlier.aggregate_version &lt; pending.aggregate_version
+          )
+        ORDER BY pending.occurred_at ASC, pending.aggregate_version ASC
         LIMIT #{batchSize}
-        FOR UPDATE SKIP LOCKED
+        FOR UPDATE OF pending SKIP LOCKED
     </select>
 
 </mapper>

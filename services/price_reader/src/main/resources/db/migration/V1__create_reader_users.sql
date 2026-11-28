@@ -1,0 +1,5 @@
+CREATE TABLE IF NOT EXISTS users (
+    username VARCHAR(100) PRIMARY KEY,
+    password VARCHAR(200) NOT NULL,
+    role VARCHAR(50) NOT NULL
+);

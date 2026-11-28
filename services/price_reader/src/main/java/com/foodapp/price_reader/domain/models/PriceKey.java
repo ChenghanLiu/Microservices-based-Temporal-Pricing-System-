@@ -8,6 +8,8 @@ public record PriceKey(
         String channelId // nullable
 ){
     public PriceKey{
+        userSegId = userSegId == null || userSegId.isBlank() ? "" : userSegId;
+        channelId = channelId == null || channelId.isBlank() ? "" : channelId;
         if (isBlank(tenantId) || isBlank(storeId) || isBlank(skuId)) {
             throw new IllegalArgumentException("tenantId, storeId and skuId are required");
         }

@@ -4,6 +4,8 @@ import com.foodapp.promotion_service.domain.model.PromotionRules;
 import jakarta.validation.Valid;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import jakarta.validation.constraints.Future;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Positive;
 import lombok.Builder;
 
 import java.time.LocalDate;
@@ -13,8 +15,8 @@ import java.util.UUID;
 @Builder
 @JsonInclude(JsonInclude.Include.NON_NULL)
 public record PromotionUpdateRequest(
-        UUID id,
-        Integer version,
+        @NotNull UUID id,
+        @NotNull @Positive Integer version,
 
         String name,
         String description,

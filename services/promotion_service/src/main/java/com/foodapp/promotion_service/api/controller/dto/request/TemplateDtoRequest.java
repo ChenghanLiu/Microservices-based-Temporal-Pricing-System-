@@ -15,7 +15,6 @@ public record TemplateDtoRequest(
         @NotNull(message = "Rule is required")
         @Valid
         PromotionRules ruleJson,
-        @NotBlank(message = "Creator is required")
         String createdBy
 ) {
 }

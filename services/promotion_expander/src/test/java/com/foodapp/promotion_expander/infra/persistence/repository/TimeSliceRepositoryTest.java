@@ -17,7 +17,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 @SpringBootTest // Spring Test + @Transactional = automatic rollback after each test
 @Transactional  // ROLLS BACK changes after each test so your DB stays clean
-class TimeSliceRepositoryTest {
+class TimeSliceRepositoryTest extends com.foodapp.promotion_expander.PostgresIntegrationTest {
 
     @Autowired
     private TimeSliceRepository repository;
@@ -28,6 +28,8 @@ class TimeSliceRepositoryTest {
         UUID promotionId = UUID.randomUUID();
         TimeSliceEntity slice1 = createCompleteEntity(promotionId, "DISCOUNT", 15.0);
         TimeSliceEntity slice2 = createCompleteEntity(promotionId, "DISCOUNT", 15.0);
+        slice2.setStartTime(slice1.getStartTime().plusSeconds(3600));
+        slice2.setEndTime(slice1.getEndTime().plusSeconds(3600));
 
         // 2. Act: Insert them
         repository.insertBatch(List.of(slice1, slice2));

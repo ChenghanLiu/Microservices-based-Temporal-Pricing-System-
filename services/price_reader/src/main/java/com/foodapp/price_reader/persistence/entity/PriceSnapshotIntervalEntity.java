@@ -13,17 +13,16 @@ import java.time.LocalDateTime;
 import java.util.Objects;
 
 @Entity
-@Immutable
 @Table(
         name = "price_snapshot_interval",
         indexes = {
                 @Index(
                         name = "idx_tenant_store_sku_user_channel_end", //index name
-                        columnList = "tenant_id, store_id, user_seg_id, channel_id, end_at_utc" // column name
+                        columnList = "tenant_id, store_id, sku_id, user_seg_id, channel_id, end_at_utc" // column name
                 ),
                 @Index(
                         name = "idx_tenant_store_sku_user_channel_start", //index name
-                        columnList = "tenant_id, store_id, user_seg_id, channel_id, start_at_utc" // column name
+                        columnList = "tenant_id, store_id, sku_id, user_seg_id, channel_id, start_at_utc" // column name
                 )
         },
         uniqueConstraints = @UniqueConstraint(

@@ -33,7 +33,7 @@ public class PriceSnapshotIntervalListRepositoryImpl implements PriceSnapshotInt
                         (existing, replacement) -> existing
                 ));
 
-        return skuIds.stream()
+        return skuIds.stream().distinct()
                 .collect(Collectors.toMap(
                         skuId -> skuId,
                         skuId -> Optional.ofNullable(foundSnapshots.get(skuId))

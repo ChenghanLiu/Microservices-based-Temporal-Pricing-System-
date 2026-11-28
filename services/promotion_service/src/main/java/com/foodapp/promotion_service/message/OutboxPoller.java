@@ -13,9 +13,12 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.OffsetDateTime;
 import java.util.List;
+import java.util.concurrent.TimeUnit;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 
 @Slf4j
 @Component
+@ConditionalOnProperty(name = "app.outbox.enabled", havingValue = "true", matchIfMissing = true)
 @RequiredArgsConstructor
 public class OutboxPoller {
 
@@ -44,10 +47,13 @@ public class OutboxPoller {
                 String payload = event.getPayload(); // This is the JSON string we stored
 
                 // sending a key-pair value key: payload
-                kafkaTemplate.send(this.topic, key, payload).get();
+                kafkaTemplate.send(this.topic, key, payload).get(30, TimeUnit.SECONDS);
                 repository.markAsPublished(event.getId(), OffsetDateTime.now());
                 log.debug("Published outbox event {}", event.getId());
 
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                throw new IllegalStateException("Interrupted while publishing outbox", e);
             } catch (Exception e) {
                 log.error("Error processing outbox event {}", event.getId(), e);
             }

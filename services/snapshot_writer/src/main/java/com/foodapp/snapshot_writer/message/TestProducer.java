@@ -9,6 +9,7 @@ import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.stereotype.Component;
 @Slf4j
 @Component
+@org.springframework.context.annotation.Profile("manual-demo")
 @RequiredArgsConstructor
 public class TestProducer implements CommandLineRunner {
     private final KafkaTemplate<String, String> kafkaTemplate;

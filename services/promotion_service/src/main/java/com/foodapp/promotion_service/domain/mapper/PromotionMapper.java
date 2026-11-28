@@ -16,7 +16,8 @@ import java.util.UUID;
 public class PromotionMapper {
 
     private static final ObjectMapper mapper = new ObjectMapper()
-            .registerModule(new JavaTimeModule());
+            .registerModule(new JavaTimeModule())
+            .disable(com.fasterxml.jackson.databind.SerializationFeature.WRITE_DATES_AS_TIMESTAMPS);
 
     public static PromotionEntity toEntity(PromotionDomain domain) {
         if (domain == null) {return null;}

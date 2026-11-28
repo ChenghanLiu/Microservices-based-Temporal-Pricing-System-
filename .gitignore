@@ -32,4 +32,10 @@ build/
 ### VS Code ###
 .vscode/
 .DS_Store
+.env
+.env.*
+!.env.example
+*.log
+__pycache__/
+*.pyc
 services/promotion_service/replica-data/

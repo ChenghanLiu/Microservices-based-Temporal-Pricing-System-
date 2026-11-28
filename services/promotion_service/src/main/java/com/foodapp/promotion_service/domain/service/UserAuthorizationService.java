@@ -4,6 +4,7 @@ import com.foodapp.promotion_service.config.PromotionSecurityProperties;
 import com.foodapp.promotion_service.fsm.enums.UserRole;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+import org.springframework.security.core.context.SecurityContextHolder;
 
 import java.util.List;
 
@@ -17,6 +18,15 @@ public class UserAuthorizationService {
      * Checks if the given userId is authorized to perform actions as the requiredRole.
      */
     public void validateUserRole(String userId, UserRole requiredRole) {
+        var authentication = SecurityContextHolder.getContext().getAuthentication();
+        if (authentication == null || !authentication.isAuthenticated() || !userId.equals(authentication.getName())) {
+            throw new SecurityException("Authenticated actor is required");
+        }
+        if (authentication.getAuthorities().stream().anyMatch(authority ->
+                authority.getAuthority().equals("ROLE_ADMIN") ||
+                authority.getAuthority().equals("ROLE_" + requiredRole.name()))) {
+            return;
+        }
         // 1. get the map from configuration
         var mappings = securityProperties.getRoleMappings();
 

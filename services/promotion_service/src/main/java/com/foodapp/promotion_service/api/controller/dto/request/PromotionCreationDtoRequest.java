@@ -23,10 +23,8 @@ public record PromotionCreationDtoRequest(
         @NotNull(message = "End date is required")
         OffsetDateTime endDate,
 
-        @NotBlank(message = "Creator ID is required")
         String createdBy,
 
-        @NotNull(message = "Template ID is required")
         UUID templateId,
 
         // If null, service will fetch rules from 'templateId'.
@@ -37,7 +35,7 @@ public record PromotionCreationDtoRequest(
     // Validation
     public PromotionCreationDtoRequest {
         // FIX 1: Add "startDate != null" check to avoid 500 Server Error on missing data
-        if (startDate != null && endDate != null && endDate.isBefore(startDate)) {
+        if (startDate != null && endDate != null && !endDate.isAfter(startDate)) {
             // FIX 2: Correct the message to say "after", not "before"
             throw new IllegalArgumentException("End date must be after start date");
         }

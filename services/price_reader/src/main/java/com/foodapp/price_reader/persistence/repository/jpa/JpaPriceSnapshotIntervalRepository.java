@@ -44,8 +44,8 @@ public interface JpaPriceSnapshotIntervalRepository extends JpaRepository<PriceS
             "WHERE ps.tenantId = :tenantId " +
             "AND ps.storeId = :storeId " +
             "AND ps.skuId = :skuId " +
-            "AND (:userSegId IS NULL OR ps.userSegId = :userSegId) " +
-            "AND (:channelId IS NULL OR ps.channelId = :channelId) " +
+            "AND ((:userSegId IS NULL AND ps.userSegId IS NULL) OR ps.userSegId = :userSegId) " +
+            "AND ((:channelId IS NULL AND ps.channelId IS NULL) OR ps.channelId = :channelId) " +
             "AND ps.startAtUtc < :to " +
             "AND (ps.endAtUtc > :from OR ps.endAtUtc IS NULL) " +
             "ORDER BY ps.startAtUtc ASC")
@@ -59,6 +59,17 @@ public interface JpaPriceSnapshotIntervalRepository extends JpaRepository<PriceS
             @Param("to") Instant to,
             Pageable pageable
     );
+    @Query("""
+            SELECT ps FROM PriceSnapshotIntervalEntity ps
+            WHERE ps.tenantId = :tenantId AND ps.storeId = :storeId AND ps.skuId = :skuId
+            AND ps.userSegId = :userSegId AND ps.channelId = :channelId
+            AND ps.startAtUtc <= :at AND (ps.endAtUtc > :at OR ps.endAtUtc IS NULL)
+            """)
+    Optional<PriceSnapshotIntervalEntity> findScopedPrice(
+            @Param("tenantId") String tenantId, @Param("storeId") String storeId,
+            @Param("skuId") String skuId, @Param("userSegId") String userSegId,
+            @Param("channelId") String channelId, @Param("at") Instant at);
+
     void deleteBySkuId(String skuid);
 
     @Modifying

@@ -67,11 +67,12 @@
             </if>
             <if test="templateId != null">template_id = #{templateId, typeHandler=com.foodapp.promotion_service.persistence.typehandler.UuidTypeHandler}::uuid,</if>
             updated_at = NOW(),
+            status = CASE WHEN status = 'REJECTED' THEN 'DRAFT' ELSE status END,
             version = version + 1
         </set>
         WHERE id = #{id, typeHandler=com.foodapp.promotion_service.persistence.typehandler.UuidTypeHandler}::uuid
         AND version = #{version}
-        AND status = 'PUBLISHED'
+        AND status IN ('DRAFT', 'REJECTED', 'PUBLISHED')
     </update>
 
     <!-- STATE TRANSITION -->

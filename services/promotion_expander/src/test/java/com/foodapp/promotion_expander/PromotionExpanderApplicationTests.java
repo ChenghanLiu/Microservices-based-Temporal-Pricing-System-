@@ -11,7 +11,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 // This tells Spring: "Load the whole app, but pretend we don't need a Database yet"
 // remove database exclusion after db is ready
 // @EnableAutoConfiguration(exclude = {DataSourceAutoConfiguration.class})
-class PromotionExpanderApplicationTests {
+class PromotionExpanderApplicationTests extends PostgresIntegrationTest {
 
     @Autowired
     private ExpanderOrchestrator orchestrator;

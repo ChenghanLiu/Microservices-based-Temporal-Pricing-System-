@@ -25,10 +25,8 @@ public class TimelineService {
     private static final int MAX_LIMIT = LimitConstraints.MAX_LIMIT.getValue();
     private static final int MIN_LIMIT = LimitConstraints.MIN_LIMIT.getValue();
 
-    @Cacheable(
-            value = RedisCacheConfig.TIMELINE_CACHE,
-            key = "#key.tenantId() + ':' + #key.storeId() + ':' + #key.skuId() + '::' + #from.toEpochMilli() + '::' + #to.toEpochMilli()  + '::' + #limit"
-    )
+    @Cacheable(value = RedisCacheConfig.TIMELINE_CACHE,
+            key = "@priceCacheKeys.key(#key, #from, #to, #limit)")
     public List<PriceInterval> getTimeline(PriceKey key, Instant from, Instant to, int limit){
         Objects.requireNonNull(key);
         Objects.requireNonNull(from);
@@ -51,10 +49,6 @@ public class TimelineService {
         return entities.stream().map(mapper::toDomain).toList();
     }
 
-    @Cacheable(
-            value = RedisCacheConfig.TIMELINE_CACHE,
-            key = "'batch::' + #keys.hashCode() + '::' + #from.toEpochMilli() + '::' + #to.toEpochMilli() + '::' + #limit"
-    )
     public Map<PriceKey, List<PriceInterval>> getTimelinesBatch(
             List<PriceKey> keys,
             Instant from,
@@ -74,6 +68,8 @@ public class TimelineService {
         }
 
         int clampedLimit = Math.min(Math.max(MIN_LIMIT, limit), MAX_LIMIT);
+        if (clampedLimit != limit) throw new IllegalArgumentException("limit is out of range");
+        if (keys.size() > 100) throw new IllegalArgumentException("At most 100 keys are allowed");
 
         //Searching the timeline for every key
         Map<PriceKey, List<PriceInterval>> result = new HashMap<>();

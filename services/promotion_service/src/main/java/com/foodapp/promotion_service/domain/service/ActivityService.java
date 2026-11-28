@@ -48,6 +48,12 @@ public class ActivityService {
             UUID templateId,
             PromotionRules overrideRules
     ) {
+        if (startDate == null || endDate == null || !endDate.isAfter(startDate)) {
+            throw new IllegalArgumentException("End date must be after start date");
+        }
+        if (overrideRules == null && templateId == null) {
+            throw new IllegalArgumentException("Supply rules or a templateId");
+        }
         PromotionRules finalRules;
         if (overrideRules != null) {
             // CaseA: user tweaked the rules
@@ -57,7 +63,8 @@ public class ActivityService {
                     .orElseThrow(() -> new ResourceNotFoundException("Template not found: " + templateId));
             finalRules = templateEntity.getRuleJson();
         }
-        log.info("Rules set to : finalRules={}", finalRules);
+        if (finalRules == null) throw new IllegalArgumentException("Promotion rules are required");
+        finalRules.validate();
         // add log for "log.info("Creating new promotion: name={}, createdBy={}", name, createdBy)"
         PromotionDomain newPromotion = PromotionDomain.createNew(
                 name, description, startDate, endDate, createdBy, templateId, finalRules);
@@ -66,6 +73,8 @@ public class ActivityService {
         // instance belong to each object
         PromotionEntity entityToSave = PromotionMapper.toEntity(newPromotion);
         promotionRepository.save(entityToSave);
+        eventPublisher.publishEvent(new com.foodapp.promotion_service.domain.event.PromotionChangedDomainEvent(
+                null, newPromotion, createdBy, UserRole.CREATOR, AuditAction.PROMOTION_CREATE, null));
 
         // LOGGING STEP 2
         log.info("Promotion created successfully: id={}", newPromotion.getId());
@@ -81,16 +90,33 @@ public class ActivityService {
             throw new IllegalArgumentException("No fields to update");
         }
 
-        authService.validateUserRole(request.updatedBy(), UserRole.PUBLISHER);
-
         // 1. Load current state
         PromotionDomain domain = loadDomain(request.id());
+        if (request.version() == null || request.version() != domain.getVersion()) {
+            throw new OptimisticLockException("Promotion version does not match the current version");
+        }
+        OffsetDateTime mergedStart = request.startDate() == null ? domain.getStartDate() : request.startDate();
+        OffsetDateTime mergedEnd = request.endDate() == null ? domain.getEndDate() : request.endDate();
+        if (mergedStart == null || mergedEnd == null || !mergedEnd.isAfter(mergedStart)) {
+            throw new IllegalArgumentException("End date must be after start date");
+        }
 
         // 2. Validate (read-only)
-        domain.validateCanBeUpdated(request.updatedBy());
+        if (domain.getStatus() == PromotionStatus.PUBLISHED) {
+            authService.validateUserRole(request.updatedBy(), UserRole.PUBLISHER);
+            domain.validateCanBeUpdated(request.updatedBy());
+        } else {
+            domain.validateCanBeEdited(request.updatedBy());
+        }
 
         // 3. Build update entity with CURRENT version
         PromotionEntity updateEntity = buildUpdateEntity(request, domain.getVersion());
+        if (request.templateId() != null && request.ruleJson() == null) {
+            updateEntity = updateEntity.toBuilder().rulesJson(templateRepo.findById(request.templateId())
+                    .orElseThrow(() -> new ResourceNotFoundException("Template not found: " + request.templateId()))
+                    .getRuleJson()).build();
+        }
+        if (updateEntity.getRulesJson() != null) updateEntity.getRulesJson().validate();
 
         // 4. Execute atomic update with optimistic locking
         int rowAffected = promotionRepository.updatePromotionDetails(updateEntity);
@@ -204,6 +230,7 @@ public class ActivityService {
      */
     @Transactional
     public PromotionDomain rollBack(UUID id, String rolledBackBy, UserRole role){
+        authService.validateUserRole(rolledBackBy, role);
         PromotionDomain currentDomain = loadDomain(id);
 
         currentDomain.validateRollback();
@@ -302,9 +329,9 @@ public class ActivityService {
     }
 
     private PromotionDomain loadDomain(UUID id) {
-        return PromotionMapper.toDomain(
-                promotionRepository.findById(id)
-        );
+        PromotionEntity entity = promotionRepository.findById(id);
+        if (entity == null) throw new ResourceNotFoundException("Promotion not found: " + id);
+        return PromotionMapper.toDomain(entity);
     }
 
     private PromotionEntity buildUpdateEntity (

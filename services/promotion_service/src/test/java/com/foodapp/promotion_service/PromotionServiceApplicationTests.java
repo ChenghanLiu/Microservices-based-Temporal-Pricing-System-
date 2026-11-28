@@ -10,6 +10,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
 @WebMvcTest(
+        properties = "jwt.secret=test-only-secret-for-integration-tests-32bytes",
         controllers = PromotionController.class,
         excludeAutoConfiguration = {
                 DataSourceAutoConfiguration.class, // Stop looking for a Database

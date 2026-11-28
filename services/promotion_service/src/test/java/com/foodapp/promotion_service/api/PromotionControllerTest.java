@@ -32,7 +32,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 
 // Tells Spring: "Only load the Web Layer for PromotionController"
-@WebMvcTest(PromotionController.class)
+@WebMvcTest(value = PromotionController.class, properties = "jwt.secret=test-only-secret-for-integration-tests-32bytes")
+@org.springframework.context.annotation.Import(com.foodapp.promotion_service.config.SecurityConfig.class)
+@org.springframework.security.test.context.support.WithMockUser(username = "user_1")
 public class PromotionControllerTest {
     // The tool to send fake HTTP requests
     @Autowired
@@ -155,6 +157,7 @@ public class PromotionControllerTest {
     }
 
     @Test
+    @org.springframework.security.test.context.support.WithMockUser(username = "publisher_user", roles = "ADMIN")
     void publish_ShouldCallService() throws Exception {
         when(activityService.publish(eq(promotionId), eq("publisher_user")))
                 .thenReturn(mockDomain);

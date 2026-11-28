@@ -48,11 +48,9 @@ public class AuditLogEntity {
     @Column(name = "fsm_event", updatable = false, length = 64)
     private String fsmEvent;
 
-    @Lob
     @Column(name = "before_json", columnDefinition = "TEXT")
     private String beforeJson;
 
-    @Lob
     @Column(name = "after_json", columnDefinition = "TEXT")
     private String afterJson;
 

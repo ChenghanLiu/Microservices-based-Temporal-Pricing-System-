@@ -1,141 +1,67 @@
 package com.foodapp.price_reader.domain.service;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.foodapp.price_reader.adapters.api.dto.PriceIntervalDto;
+import com.foodapp.price_reader.adapters.api.dto.PriceIntervalUpdateRequest;
+import com.foodapp.price_reader.cache.RedisCacheConfig;
 import com.foodapp.price_reader.domain.models.PriceInterval;
 import com.foodapp.price_reader.domain.models.PriceKey;
 import com.foodapp.price_reader.mapper.PriceIntervalMapper;
-import com.foodapp.price_reader.persistence.entity.PriceSnapshotIntervalEntity;
-import com.foodapp.price_reader.persistence.repository.PriceSnapshotIntervalRepository;
 import com.foodapp.price_reader.persistence.repository.jpa.JpaPriceSnapshotIntervalRepository;
-import jakarta.transaction.Transactional;
 import lombok.RequiredArgsConstructor;
+import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.stereotype.Service;
-import org.w3c.dom.ls.LSException;
-
+import org.springframework.transaction.annotation.Transactional;
 import java.time.Instant;
 import java.util.List;
-import java.util.Objects;
+import java.util.NoSuchElementException;
 import java.util.Optional;
 
 @Service
 @RequiredArgsConstructor
+@Transactional(readOnly = true)
 public class AdminRestfulService {
-
     private final JpaPriceSnapshotIntervalRepository intervalRepo;
-    private final PriceIntervalMapper mapper; // Domain <-> Entity
-    private final PriceSnapshotIntervalRepository repo;
-    private final ObjectMapper objectMapper;
+    private final PriceIntervalMapper mapper;
+    private final PriceQueryService priceQuery;
+    private final TimelineService timeline;
 
-
+    @Transactional
+    @CacheEvict(cacheNames = {RedisCacheConfig.PRICE_CACHE, RedisCacheConfig.TIMELINE_CACHE}, allEntries = true)
     public List<PriceInterval> saveBatchPrices(List<PriceInterval> intervals) {
-        if (intervals.size() > 100) {
-            throw new IllegalArgumentException("Batch size cannot exceed 100");
+        if (intervals == null || intervals.isEmpty() || intervals.size() > 100) {
+            throw new IllegalArgumentException("Batch must contain 1 to 100 intervals");
         }
-        List<PriceSnapshotIntervalEntity> entities = intervals.stream()
-                .peek(this::validateBussinessRules)
-                .map(mapper::toEntity)
-                .toList();
-
-        List<PriceSnapshotIntervalEntity> savedEntites =intervalRepo.saveAll(entities);
-
-        return savedEntites.stream()
-                .map(mapper::toDomain)
-                .toList();
-
-
-
-
+        return intervalRepo.saveAll(intervals.stream().map(mapper::toEntity).toList())
+                .stream().map(mapper::toDomain).toList();
     }
-
-    public Optional<PriceInterval> findById(String id) {
-        return intervalRepo.findById(id)
-                .map(mapper::toDomain);
+    public Optional<PriceInterval> findById(String id) { return intervalRepo.findById(id).map(mapper::toDomain); }
+    public List<PriceInterval> findAll() { return intervalRepo.findAll().stream().map(mapper::toDomain).toList(); }
+    public Optional<PriceInterval> findPrice(String skuId, Instant at) { return priceQuery.getPrice(skuId, at); }
+    public Optional<PriceInterval> findPrice(PriceKey key, Instant at) { return priceQuery.getPrice(key, at); }
+    public List<PriceInterval> getTimeline(PriceKey key, Instant from, Instant to, int limit) {
+        return timeline.getTimeline(key, from, to, limit);
     }
-
-    public List<PriceInterval> findAll() {
-        return intervalRepo.findAll()
-                .stream()
-                .map(mapper::toDomain)
-                .toList();
-    }
-
-    public Optional<PriceInterval> findPrice(String skuId,Instant at){
-        return intervalRepo.findByValidPriceForInstant(skuId, at).map(mapper::toDomain);
-    }
-
-    public List<PriceInterval> getTimeline(PriceKey key, Instant from, Instant to, int limit){
-        Objects.requireNonNull(key);
-        Objects.requireNonNull(from);
-        Objects.requireNonNull(to);
-        if(!from.isBefore(to)){
-            throw new IllegalArgumentException("from must be before to");
-        }
-        // using composite key to lookup data
-        List<PriceSnapshotIntervalEntity> entities = repo.findOverlapping(key, from, to, limit);
-        return entities.stream().map(mapper::toDomain).toList();
-    }
-    public void validateBussinessRules(PriceInterval interval) {
-        if (interval.endAtUtc()!=null && interval.startAtUtc().isAfter(interval.endAtUtc())) {
-            throw new IllegalArgumentException("Start time must be earlier than end time");
-        }
-        if (interval.effectivePriceCent() > interval.priceComponent().get("regularPrice").asInt()) {
-            throw new IllegalArgumentException("Effective price must not exceed regular price");
-        }
-
-        if (interval.effectivePriceCent() <= 0 || interval.priceComponent().get("regularPrice").asInt() <= 0) {
-            throw new IllegalArgumentException("Prices must be greater than zero");
-        }
-
-        if (interval.priceComponent().get("taxRate").asInt() < 0) {
-            throw new IllegalArgumentException("Tax rate must be >= 0");
-        }
-    }
+    @Transactional
+    @CacheEvict(cacheNames = {RedisCacheConfig.PRICE_CACHE, RedisCacheConfig.TIMELINE_CACHE}, allEntries = true)
+    public void deleteBySkuId(String skuId) { intervalRepo.deleteBySkuId(skuId); }
 
     @Transactional
-    public void deleteBySkuId(String skuId){
-        intervalRepo.deleteBySkuId(skuId);
+    @CacheEvict(cacheNames = {RedisCacheConfig.PRICE_CACHE, RedisCacheConfig.TIMELINE_CACHE}, allEntries = true)
+    public void updateInterval(String id, PriceIntervalUpdateRequest dto) {
+        PriceInterval old = intervalRepo.findById(id).map(mapper::toDomain)
+                .orElseThrow(() -> new NoSuchElementException("Price interval not found"));
+        PriceInterval updated = new PriceInterval(old.intervalId(), old.key(), old.startAtUtc(),
+                dto.endAtUtc() == null ? old.endAtUtc() : Instant.parse(dto.endAtUtc()),
+                dto.effectivePriceCent() == null ? old.effectivePriceCent() : dto.effectivePriceCent(),
+                dto.currency() == null ? old.currency() : dto.currency(),
+                dto.priceComponent() == null ? old.priceComponent() : dto.priceComponent(),
+                dto.provenance() == null ? old.provenance() : dto.provenance(), old.calcHash());
+        intervalRepo.save(mapper.toEntity(updated));
     }
-
-    @Transactional
-    public void updateInterval(String id, PriceIntervalDto dto){
-        try {
-            int updated = intervalRepo.updateDynamicFields(
-                    id,
-                    dto.effectivePriceCent(),
-                    dto.currency(),
-                    dto.endAtUtc() != null ? Instant.parse(dto.endAtUtc()) : null,
-                    dto.priceComponent() != null ? objectMapper.writeValueAsString(dto.priceComponent()) : null,
-                    dto.provenance() != null ? objectMapper.writeValueAsString(dto.provenance()) : null
-            );
-
-            if (updated == 0) {
-                throw new IllegalArgumentException("Record not found or unchanged: " + id);
-            }
-
-        } catch (JsonProcessingException e) {
-            throw new RuntimeException("Failed to serialize JSON fields", e);
-        }
-
+    public List<PriceInterval> getPriceHistory(String skuId) {
+        return intervalRepo.findBySkuIdOrderByStartAtUtcAsc(skuId).stream().map(mapper::toDomain).toList();
     }
-
-    public List<PriceInterval> getPriceHistory(String skuId){
-        List<PriceSnapshotIntervalEntity> entities = intervalRepo.findBySkuIdOrderByStartAtUtcAsc(skuId);
-        return entities.stream()
-                .map(mapper::toDomain)
-                .toList();
+    public List<PriceInterval> getPricesInRange(int minPrice, int maxPrice) {
+        if (minPrice < 0 || maxPrice < minPrice) throw new IllegalArgumentException("Invalid price range");
+        return intervalRepo.findByEffectivePriceCentsBetween(minPrice, maxPrice).stream().map(mapper::toDomain).toList();
     }
-
-    public  List<PriceInterval> getPricesInRange(int minPrice, int maxPrice){
-        List<PriceSnapshotIntervalEntity> entities =
-                intervalRepo.findByEffectivePriceCentsBetween(minPrice, maxPrice);
-        return entities.stream()
-                .map(mapper::toDomain)
-                .toList();
-    }
-
-
-
-
 }

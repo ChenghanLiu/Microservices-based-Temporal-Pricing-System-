@@ -1,0 +1,166 @@
+name: temporal-pricing
+
+x-app: &app
+  restart: unless-stopped
+  init: true
+  mem_limit: 768m
+  healthcheck:
+    test: [CMD-SHELL, 'curl -fsS http://localhost:$${SERVER_PORT}/actuator/health >/dev/null']
+    interval: 10s
+    timeout: 5s
+    retries: 18
+    start_period: 60s
+
+services:
+  mysql:
+    image: mysql:8.4
+    restart: unless-stopped
+    environment:
+      MYSQL_DATABASE: foodapp
+      MYSQL_USER: foodapp
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:?set MYSQL_PASSWORD}
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?set MYSQL_ROOT_PASSWORD}
+    volumes: [mysql-data:/var/lib/mysql]
+    healthcheck:
+      test: [CMD-SHELL, 'MYSQL_PWD=$$MYSQL_ROOT_PASSWORD mysql -uroot -e "SELECT 1"']
+      interval: 5s
+      timeout: 5s
+      retries: 30
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: foodapp
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      - ./infra/postgres/init-databases.sql:/docker-entrypoint-initdb.d/01-databases.sql:ro
+    healthcheck:
+      test: [CMD-SHELL, 'pg_isready -U foodapp -d promotion_db']
+      interval: 5s
+      timeout: 5s
+      retries: 30
+  redis:
+    image: redis:7.4-alpine
+    restart: unless-stopped
+    command: [redis-server, --appendonly, 'yes']
+    volumes: [redis-data:/data]
+    healthcheck:
+      test: [CMD, redis-cli, ping]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+  kafka:
+    image: apache/kafka:3.9.1
+    restart: unless-stopped
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_LOG_DIRS: /var/lib/kafka/data
+      KAFKA_HEAP_OPTS: -Xms256m -Xmx512m
+    volumes: [kafka-data:/var/lib/kafka/data]
+    healthcheck:
+      test: [CMD-SHELL, '/opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --list >/dev/null']
+      interval: 10s
+      timeout: 10s
+      retries: 30
+  snapshot-writer:
+    <<: *app
+    image: ${IMAGE_PREFIX:-temporal-pricing}/snapshot_writer:${IMAGE_TAG:-local}
+    build:
+      context: .
+      args: {SERVICE: snapshot_writer}
+    environment:
+      SERVER_PORT: 8904
+      MYSQL_URL: jdbc:mysql://mysql:3306/foodapp?connectionTimeZone=UTC&forceConnectionTimeZoneToSession=true
+      MYSQL_USER: foodapp
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD}
+      REDIS_HOST: redis
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+    depends_on:
+      mysql: {condition: service_healthy}
+      redis: {condition: service_healthy}
+      kafka: {condition: service_healthy}
+  price-reader:
+    <<: *app
+    image: ${IMAGE_PREFIX:-temporal-pricing}/price_reader:${IMAGE_TAG:-local}
+    build:
+      context: .
+      args: {SERVICE: price_reader}
+    ports: ['127.0.0.1:8900:8900']
+    environment:
+      SERVER_PORT: 8900
+      MYSQL_HOST: mysql
+      MYSQL_PORT: 3306
+      MYSQL_USER: foodapp
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD}
+      REDIS_HOST: redis
+      JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET}
+      BOOTSTRAP_ADMIN_ENABLED: 'true'
+      BOOTSTRAP_ADMIN_USERNAME: ${BOOTSTRAP_ADMIN_USERNAME:-admin}
+      BOOTSTRAP_ADMIN_PASSWORD: ${BOOTSTRAP_ADMIN_PASSWORD:?set BOOTSTRAP_ADMIN_PASSWORD}
+    depends_on:
+      snapshot-writer: {condition: service_healthy}
+  base-price-manager:
+    <<: *app
+    image: ${IMAGE_PREFIX:-temporal-pricing}/base_price_manager:${IMAGE_TAG:-local}
+    build:
+      context: .
+      args: {SERVICE: base_price_manager}
+    ports: ['127.0.0.1:8903:8903']
+    environment:
+      SERVER_PORT: 8903
+      BASE_PRICE_DB_URL: jdbc:postgresql://postgres:5432/base_price_db
+      POSTGRES_USER: foodapp
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      JWT_SECRET: ${JWT_SECRET}
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+    depends_on:
+      postgres: {condition: service_healthy}
+      kafka: {condition: service_healthy}
+  promotion-service:
+    <<: *app
+    image: ${IMAGE_PREFIX:-temporal-pricing}/promotion_service:${IMAGE_TAG:-local}
+    build:
+      context: .
+      args: {SERVICE: promotion_service}
+    ports: ['127.0.0.1:8901:8901']
+    environment:
+      SERVER_PORT: 8901
+      DB_URL: jdbc:postgresql://postgres:5432/promotion_db
+      DB_USERNAME: foodapp
+      DB_PASSWORD: ${POSTGRES_PASSWORD}
+      JWT_SECRET: ${JWT_SECRET}
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+    depends_on:
+      postgres: {condition: service_healthy}
+      kafka: {condition: service_healthy}
+  promotion-expander:
+    <<: *app
+    image: ${IMAGE_PREFIX:-temporal-pricing}/promotion_expander:${IMAGE_TAG:-local}
+    build:
+      context: .
+      args: {SERVICE: promotion_expander}
+    environment:
+      SERVER_PORT: 8902
+      DB_URL: jdbc:postgresql://postgres:5432/expander_db
+      DB_USERNAME: foodapp
+      DB_PASSWORD: ${POSTGRES_PASSWORD}
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+    depends_on:
+      postgres: {condition: service_healthy}
+      kafka: {condition: service_healthy}
+
+volumes:
+  mysql-data:
+  postgres-data:
+  redis-data:
+  kafka-data:

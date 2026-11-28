@@ -23,14 +23,14 @@ public class OutboxEventEmitter { // use to generate the outbox msg, trigger by 
 
     public void emitPromotionChangeIfNeeded(PromotionDomain oldPromotion, PromotionDomain newPromotion) {
         // 1. Gatekeeper: Only published promotions matter
-        if (newPromotion.getStatus() != PromotionStatus.PUBLISHED) {
+        if (newPromotion.getStatus() != PromotionStatus.PUBLISHED && (oldPromotion == null || oldPromotion.getStatus() != PromotionStatus.PUBLISHED)) {
             return;
         }
 
         List<MaskType> changeMask = new ArrayList<>();
 
         // --- A. Status Change ---
-        if (!Objects.equals(oldPromotion.getStatus(), PromotionStatus.PUBLISHED)) {
+        if (!Objects.equals(oldPromotion.getStatus(), newPromotion.getStatus())) {
             changeMask.add(MaskType.STATUS);
         }
 

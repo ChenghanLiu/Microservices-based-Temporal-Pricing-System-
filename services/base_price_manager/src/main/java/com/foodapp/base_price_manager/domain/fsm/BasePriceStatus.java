@@ -5,7 +5,8 @@ public enum BasePriceStatus {
     SUBMITTED,
     APPROVED,
     REJECTED,
-    EDITED;
+    EDITED,
+    CANCELLED;
 
 
 }

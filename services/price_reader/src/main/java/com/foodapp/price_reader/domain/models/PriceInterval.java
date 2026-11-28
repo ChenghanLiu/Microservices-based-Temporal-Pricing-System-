@@ -1,6 +1,7 @@
 package com.foodapp.price_reader.domain.models;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.databind.JsonNode;
 import lombok.*;
 
@@ -25,11 +26,26 @@ public record PriceInterval(
     private static final Set<String> MANDATORY_KEYS = Set.of("regularPrice", "taxRate");
 
     public PriceInterval {
-        if (intervalId == null || startAtUtc == null){
-            throw new IllegalArgumentException("IntervalId and startAtUtc are required");
+        provenance = provenance == null || provenance.isNull() ? null : provenance;
+        if (intervalId == null || intervalId.isBlank() || startAtUtc == null || key == null) {
+            throw new IllegalArgumentException("intervalId, key and startAtUtc are required");
         }
-        if (priceComponent !=null){
-            validatePriceComponent(priceComponent);
+        if (endAtUtc != null && !startAtUtc.isBefore(endAtUtc)) {
+            throw new IllegalArgumentException("startAtUtc must be before endAtUtc");
+        }
+        if (currency == null || !currency.matches("[A-Z]{3}")) {
+            throw new IllegalArgumentException("currency must be a three-letter uppercase code");
+        }
+        if (effectivePriceCent < 0) throw new IllegalArgumentException("Price cannot be negative");
+        if (priceComponent == null || !priceComponent.isObject()) {
+            throw new IllegalArgumentException("priceComponent is required");
+        }
+        validatePriceComponent(priceComponent);
+        if (!priceComponent.get("regularPrice").isIntegralNumber()
+                || !priceComponent.get("regularPrice").canConvertToInt()
+                || priceComponent.get("regularPrice").asInt() < effectivePriceCent
+                || priceComponent.get("taxRate").decimalValue().signum() < 0) {
+            throw new IllegalArgumentException("Invalid regular price or tax rate");
         }
     }
 
@@ -51,6 +67,7 @@ public record PriceInterval(
         });
     }
 
+    @JsonIgnore
     public boolean isOpenEnded(){
         return endAtUtc == null;
     }

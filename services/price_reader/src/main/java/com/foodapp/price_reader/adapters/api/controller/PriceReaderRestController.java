@@ -1,6 +1,7 @@
 package com.foodapp.price_reader.adapters.api.controller;
 
 import com.foodapp.price_reader.adapters.api.dto.PriceIntervalDto;
+import com.foodapp.price_reader.adapters.api.dto.PriceIntervalUpdateRequest;
 import com.foodapp.price_reader.domain.models.PriceInterval;
 import com.foodapp.price_reader.domain.models.PriceKey;
 import com.foodapp.price_reader.domain.service.AdminRestfulService;
@@ -25,7 +26,8 @@ public class PriceReaderRestController {
     private final PriceIntervalDtoMapper dtoMapper;
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
-    public List<PriceIntervalDto> createOrUpdate(@RequestBody @Valid List<PriceIntervalDto> dtos) {
+    public List<PriceIntervalDto> createOrUpdate(@RequestBody @Valid List<@Valid PriceIntervalDto> dtos) {
+        if (dtos == null || dtos.isEmpty() || dtos.size() > 100) throw new IllegalArgumentException("Batch must contain 1 to 100 intervals");
         List<PriceInterval> domains = dtos.stream()
                 .map(dtoMapper::toDomain)
                 .toList();
@@ -36,6 +38,16 @@ public class PriceReaderRestController {
                 .toList();
 
     }
+    @GetMapping("/current")
+    public ResponseEntity<PriceIntervalDto> currentPrice(
+            @RequestParam String tenantId, @RequestParam String storeId, @RequestParam String skuId,
+            @RequestParam(required = false) String userSegId,
+            @RequestParam(required = false) String channelId,
+            @RequestParam String at) {
+        return restService.findPrice(new PriceKey(tenantId, storeId, skuId, userSegId, channelId), Instant.parse(at))
+                .map(dtoMapper::toDto).map(ResponseEntity::ok).orElse(ResponseEntity.notFound().build());
+    }
+
     @GetMapping("/findPrice")
     public ResponseEntity<PriceIntervalDto> findPrice(
             @RequestParam String skuId,
@@ -81,7 +93,7 @@ public class PriceReaderRestController {
    }
 
    @PutMapping("/{id}")
-   public ResponseEntity<String> updatePrice(@PathVariable String id,@RequestBody PriceIntervalDto dto){
+   public ResponseEntity<String> updatePrice(@PathVariable String id,@Valid @RequestBody PriceIntervalUpdateRequest dto){
         restService.updateInterval(id, dto);
         return ResponseEntity.ok("Price interval updated successfully");
    }
@@ -141,7 +153,7 @@ public class PriceReaderRestController {
                 .toList();
 
         if (history.isEmpty()) {
-            return ResponseEntity.status(HttpStatus.NO_CONTENT).body("No price history found");
+            return ResponseEntity.noContent().build();
         }
 
         return ResponseEntity.ok(history);

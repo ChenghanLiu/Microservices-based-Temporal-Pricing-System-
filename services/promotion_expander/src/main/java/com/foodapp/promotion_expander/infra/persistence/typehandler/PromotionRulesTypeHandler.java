@@ -13,7 +13,9 @@ import java.sql.SQLException;
 
 public class PromotionRulesTypeHandler extends BaseTypeHandler<PromotionRules> {
 
-    private static final ObjectMapper mapper = new ObjectMapper();
+    private static final ObjectMapper mapper = new ObjectMapper()
+            .registerModule(new com.fasterxml.jackson.datatype.jsr310.JavaTimeModule())
+            .disable(com.fasterxml.jackson.databind.SerializationFeature.WRITE_DATES_AS_TIMESTAMPS);
 
     @Override
     public void setNonNullParameter(PreparedStatement ps, int i, PromotionRules parameter, JdbcType jdbcType) throws SQLException {

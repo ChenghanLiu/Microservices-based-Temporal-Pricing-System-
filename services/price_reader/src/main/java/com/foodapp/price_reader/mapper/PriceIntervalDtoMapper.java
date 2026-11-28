@@ -33,6 +33,7 @@ public class PriceIntervalDtoMapper {
         );
     }
     public  PriceKey toDomain(PriceKeyDto dto){
+        if (dto == null) throw new IllegalArgumentException("Price key is required");
         return new PriceKey(
                 dto.tenantId(),
                 dto.storeId(),
@@ -43,6 +44,7 @@ public class PriceIntervalDtoMapper {
     }
 
     public PriceInterval toDomain(PriceIntervalDto dto){
+        if (dto == null || dto.startAtUtc() == null) throw new IllegalArgumentException("Price and startAtUtc are required");
         return new PriceInterval(
                 dto.intervalId(),
                 toDomain(dto.key()),

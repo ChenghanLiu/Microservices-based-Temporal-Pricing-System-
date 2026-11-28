@@ -3,7 +3,11 @@ package com.foodapp.price_reader.exceptionhandler;
 import jakarta.validation.ConstraintViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.MethodArgumentNotValidException;
-import org.springframework.web.bind.annotation.ControllerAdvice;
+import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.http.converter.HttpMessageNotReadableException;
+import java.time.format.DateTimeParseException;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.dao.IncorrectResultSizeDataAccessException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
@@ -12,8 +16,8 @@ import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.Objects;
 
-// @ControllerAdvice is a global setting by default
-@ControllerAdvice
+// @RestControllerAdvice is a global setting by default
+@RestControllerAdvice
 public class ApiExceptionHandler {
 
     @ExceptionHandler(ConstraintViolationException.class)
@@ -42,12 +46,12 @@ public class ApiExceptionHandler {
         );
     }
 
-    @ExceptionHandler(IllegalArgumentException.class)
+    @ExceptionHandler({IllegalArgumentException.class, DateTimeParseException.class, HttpMessageNotReadableException.class})
     @ResponseStatus(HttpStatus.BAD_REQUEST)
-    public Map<String, Object> handleIllegalArgument(IllegalArgumentException exception) {
+    public Map<String, Object> handleIllegalArgument(Exception exception) {
         return Map.of(
                 "error", "bad_request",
-                "details", exception.getMessage()
+                "details", "Invalid request: check fields, amounts and ISO-8601 timestamps"
         );
     }
 
@@ -56,7 +60,7 @@ public class ApiExceptionHandler {
     public Map<String, Object> handleMethodArgumentTypeMismatch(MethodArgumentTypeMismatchException exception) {
         return Map.of(
                 "error", "type_mismatch",
-                "details", exception.getMessage()
+                "details", "Invalid request: check fields, amounts and ISO-8601 timestamps"
         );
     }
 
@@ -69,12 +73,10 @@ public class ApiExceptionHandler {
         );
     }
 
-    @ExceptionHandler(Exception.class)
-    @ResponseStatus(HttpStatus.INTERNAL_SERVER_ERROR)
-    public Map<String, Object> handleGeneric(Exception exception) {
-        return Map.of(
-                "error", "internal_server_error",
-                "message", "Unexpected error"
-        );
+    @ExceptionHandler({DataIntegrityViolationException.class, IncorrectResultSizeDataAccessException.class})
+    @ResponseStatus(HttpStatus.CONFLICT)
+    public Map<String, Object> handleConflict(Exception exception) {
+        return Map.of("error", "conflict", "message", "Conflicting price intervals; use a complete price key for lookups");
     }
+
 }

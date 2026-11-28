@@ -11,6 +11,8 @@
 
         <result property="validStart" column="valid_start_date"/>
         <result property="validEnd" column="valid_end_date"/>
+        <result property="validStartTime" column="valid_start_time"/>
+        <result property="validEndTime" column="valid_end_time"/>
         <result property="coveredUntil" column="covered_until_date"/>
 
         <result property="status" column="status"/>
@@ -26,6 +28,8 @@
             updated_at,
             valid_start_date,
             valid_end_date,
+            valid_start_time,
+            valid_end_time,
             covered_until_date,
             status,
             rules_json
@@ -36,6 +40,8 @@
                    NOW(),
                    #{validStart},
                    #{validEnd},
+                   #{validStartTime},
+                   #{validEndTime},
                    #{coveredUntil},
                    #{status},
                    #{rules, typeHandler=com.foodapp.promotion_expander.infra.persistence.typehandler.PromotionRulesTypeHandler}
@@ -46,6 +52,8 @@
                            updated_at = NOW(),
                            valid_start_date = #{validStart},
                            valid_end_date = #{validEnd},
+                           valid_start_time = #{validStartTime},
+                           valid_end_time = #{validEndTime},
                            covered_until_date = #{coveredUntil},
                            status = #{status},
                            rules_json = #{rules, typeHandler=com.foodapp.promotion_expander.infra.persistence.typehandler.PromotionRulesTypeHandler}
@@ -63,11 +71,16 @@
     <select id="findBatchNeedingExtension" resultMap="ExpanderTrackerResultMap">
         SELECT * FROM expander_tracker
         WHERE status = 'ACTIVE'
+            AND valid_start_date &lt;= #{targetHorizontal}
             AND (covered_until_date is NULL or covered_until_date &lt; #{targetHorizontal})
             AND (covered_until_date is NULL or covered_until_date &lt; valid_end_date)
         ORDER BY covered_until_date ASC NULLS FIRST
         LIMIT #{rollingBatchSize}
         FOR UPDATE SKIP LOCKED
+    </select>
+
+    <select id="findByIdForUpdate" resultMap="ExpanderTrackerResultMap">
+        SELECT * FROM expander_tracker WHERE promotion_id = #{promotionId} FOR UPDATE
     </select>
 
 </mapper>

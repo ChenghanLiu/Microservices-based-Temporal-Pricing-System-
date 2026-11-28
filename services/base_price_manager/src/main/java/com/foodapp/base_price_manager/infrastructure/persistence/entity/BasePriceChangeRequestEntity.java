@@ -54,8 +54,11 @@ public class BasePriceChangeRequestEntity {
     @Column(nullable = false)
     private java.time.Instant startAtUtc;
 
-    @Column(nullable = false)
+    @Column(nullable = false, precision = 19, scale = 2)
     private java.math.BigDecimal basePrice;
+
+    @Column(nullable = false, length = 3)
+    private String currency;
 
     @Column
     private String reason;
@@ -88,6 +91,7 @@ public class BasePriceChangeRequestEntity {
 
         e.startAtUtc = startAtUtc;
         e.basePrice = basePrice;
+        e.currency = "CAD";
 
         e.reason = reason;
         e.rejectReason = null;

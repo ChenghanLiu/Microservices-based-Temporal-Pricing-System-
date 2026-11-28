@@ -14,6 +14,7 @@ import java.util.UUID;
 public interface ExpanderTrackerRepository {
     // Returns 1 if updated, 0 if the existing version was higher or equal
     int updateVersionIfNewer(ExpanderTrackerEntity expanderTrackerEntity);
+    ExpanderTrackerEntity findByIdForUpdate(@Param("promotionId") UUID promotionId);
 
     List<ExpanderTrackerEntity> findBatchNeedingExtension(@Param("targetHorizontal") LocalDate targetHorizontal,
                                                           @Param("rollingBatchSize") int rollingBatchSize);

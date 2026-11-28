@@ -34,6 +34,10 @@
             #{slice.effectValue}
             )
         </foreach>
+        ON CONFLICT (promotion_id, slice_date, timezone, start_time)
+        DO UPDATE SET version = EXCLUDED.version, end_time = EXCLUDED.end_time,
+                      effect_type = EXCLUDED.effect_type, effect_value = EXCLUDED.effect_value
+        WHERE time_slice.version &lt;= EXCLUDED.version
     </insert>
 
     <update id="updateContentByPromotionId">
@@ -56,7 +60,7 @@
         WHERE promotion_id = #{promotionId}
     </delete>
 
-    <select id="findByPromotionId">
+    <select id="findByPromotionId" resultMap="TimeSliceMap">
         SELECT * FROM time_slice
         WHERE promotion_id = #{promotionId}
     </select>

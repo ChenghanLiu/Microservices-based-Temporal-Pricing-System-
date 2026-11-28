@@ -13,5 +13,5 @@ import java.util.Map;
 @ConfigurationProperties(prefix = "app.security")
 public class PromotionSecurityProperties {
     // Maps the Enum (Creator) to a list of strings (user_xxx, etc.)
-    private Map<UserRole, List<String>> roleMappings;
+    private Map<UserRole, List<String>> roleMappings = Map.of();
 }

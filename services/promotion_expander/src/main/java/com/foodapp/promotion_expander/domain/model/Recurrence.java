@@ -35,6 +35,10 @@ public class Recurrence {
     // 4. Fields for ANNUALLY
     @JsonProperty("month")
     private Month month;        // e.g., DECEMBER
+    @JsonProperty("days_of_month")
+    private List<Integer> daysOfMonth;
+    @JsonProperty("months_of_year")
+    private List<Integer> monthsOfYear;
 
     // --- Logic Helper ---
     // You move the "polymorphism" logic into this simple helper method
@@ -46,11 +50,15 @@ public class Recurrence {
 
             case WEEKLY -> daysOfWeek != null && daysOfWeek.contains(date.getDayOfWeek());
 
-            case MONTHLY -> dayOfMonth != null && date.getDayOfMonth() == dayOfMonth;
+            case MONTHLY -> matchesDay(date);
 
-            case ANNUALLY -> month != null && dayOfMonth != null
-                    && date.getMonth() == month
-                    && date.getDayOfMonth() == dayOfMonth;
+            case ANNUALLY -> matchesDay(date) &&
+                    (monthsOfYear != null ? monthsOfYear.contains(date.getMonthValue()) : date.getMonth() == month);
         };
+    }
+
+    private boolean matchesDay(java.time.LocalDate date) {
+        return daysOfMonth != null ? daysOfMonth.contains(date.getDayOfMonth()) :
+                dayOfMonth != null && date.getDayOfMonth() == dayOfMonth;
     }
 }

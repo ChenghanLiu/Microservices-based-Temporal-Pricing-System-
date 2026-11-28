@@ -75,6 +75,7 @@ public class PromotionDomain {
     public PromotionDomain applyTransition(TransitionResult transitionResult) {
         PromotionDomainBuilder builder = this.toBuilder()
                 .status(transitionResult.getNewStatus())
+                .version(this.version + 1)
                 .updateAt(OffsetDateTime.now());
 
         //  Clean, safe, modern

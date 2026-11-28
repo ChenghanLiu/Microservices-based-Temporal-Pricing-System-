@@ -21,6 +21,8 @@ public class ExpanderTrackerEntity {
     private Instant updatedAt;
     private LocalDate validStart;
     private LocalDate validEnd;
+    private Instant validStartTime;
+    private Instant validEndTime;
     private LocalDate coveredUntil;
     private PromotionStatus status;
     private PromotionRules rules;

@@ -35,6 +35,7 @@ class RollingHorizonServiceTest {
     @Mock private ExpanderTrackerRepository tracker;
     @Mock private TimeSliceRepository repo;
     @Mock private SlicingEngine engine;
+    @Mock private org.springframework.transaction.PlatformTransactionManager transactionManager;
 
     @InjectMocks
     private RollingHorizonService service;
@@ -50,6 +51,8 @@ class RollingHorizonServiceTest {
         ReflectionTestUtils.setField(service, "horizonDays", HORIZON_DAYS);
         ReflectionTestUtils.setField(service, "rollingBatchSize", BATCH_SIZE);
         ReflectionTestUtils.setField(service, "TIMEZONE_BUFFER_DAYS", BUFFER_DAYS);
+        lenient().when(transactionManager.getTransaction(any()))
+                .thenReturn(new org.springframework.transaction.support.SimpleTransactionStatus());
     }
 
     // =========================================================================
@@ -234,12 +237,18 @@ class RollingHorizonServiceTest {
         rules.setSchedule(schedule);
         rules.setEffect(effect);
 
-        return ExpanderTrackerEntity.builder()
+        ExpanderTrackerEntity entity = ExpanderTrackerEntity.builder()
                 .promotionId(id)
+                .lastProcessedVersion(1)
+                .status(com.foodapp.promotion_expander.domain.model.enums.PromotionStatus.ACTIVE)
+                .validStartTime(Instant.now().minusSeconds(86400))
+                .validEndTime(Instant.now().plusSeconds(30 * 86400))
                 .validStart(LocalDate.now().minusDays(1))
                 .validEnd(LocalDate.now().plusDays(30))
                 .coveredUntil(null) // Not started yet
                 .rules(rules)
                 .build();
+        lenient().when(tracker.findByIdForUpdate(id)).thenReturn(entity);
+        return entity;
     }
 }

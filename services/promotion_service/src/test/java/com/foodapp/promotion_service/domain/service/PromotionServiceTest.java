@@ -31,6 +31,24 @@ import static org.junit.jupiter.api.Assertions.*;
 
 @ExtendWith(MockitoExtension.class)
 public class PromotionServiceTest {
+    @Test
+    void updateRejectsStaleClientVersionWithoutWriting() {
+        UUID id = UUID.randomUUID();
+        when(promotionRepository.findById(id)).thenReturn(PromotionEntity.builder()
+                .id(id).version(3).status(PromotionStatus.PUBLISHED).createdBy("creator").build());
+        var request = new com.foodapp.promotion_service.api.controller.dto.request.PromotionUpdateRequest(
+                id, 2, "stale edit", null, null, null, null, null, "publisher");
+        assertThrows(com.foodapp.promotion_service.domain.exception.OptimisticLockException.class,
+                () -> activityService.updateDetails(request));
+        org.mockito.Mockito.verify(promotionRepository, org.mockito.Mockito.never()).updatePromotionDetails(any());
+        org.mockito.Mockito.verifyNoInteractions(eventPublisher);
+    }
+
+    @Test
+    void missingPromotionIsReportedAsNotFound() {
+        assertThrows(com.foodapp.promotion_service.domain.exception.ResourceNotFoundException.class,
+                () -> activityService.findById(UUID.randomUUID()));
+    }
 
     // --- MOCKS (Dependencies)
     @Mock
@@ -68,7 +86,14 @@ public class PromotionServiceTest {
 
         // Bypass the template check
         DayTemplateEntity mockTemplate = new DayTemplateEntity();
-        mockTemplate.setRuleJson(null);
+        var rules = new com.foodapp.promotion_service.domain.model.PromotionRules();
+        rules.setScheduleRules(new com.foodapp.promotion_service.domain.model.PromotionRules.ScheduleRules("UTC",
+                new com.foodapp.promotion_service.domain.model.recurrence.DailyRecurrence(),
+                java.util.List.of(new com.foodapp.promotion_service.domain.model.PromotionRules.IntraDayWindow(
+                        java.time.LocalTime.of(10, 0), java.time.LocalTime.of(12, 0)))));
+        rules.setEffect(new com.foodapp.promotion_service.domain.model.PromotionRules.Effect("DISCOUNT", 10));
+        rules.setStackingRules(new com.foodapp.promotion_service.domain.model.PromotionRules.StackingRules(1, "EXCLUSIVE"));
+        mockTemplate.setRuleJson(rules);
         when(dayTemplateRepository.findById(templateId)).thenReturn(Optional.of(mockTemplate));
 
         // Act
@@ -94,6 +119,7 @@ public class PromotionServiceTest {
         PromotionEntity mockEntity = PromotionEntity.builder()
                 .id(promotionId)
                 .status(PromotionStatus.APPROVED)
+                .createdBy("creator")
                 .version(3)
                 .build();
 
@@ -102,7 +128,7 @@ public class PromotionServiceTest {
 
         // 2. Mock FSM
         when(promotionStateMachine.validateTransition(any(), eq(PromotionEvent.PUBLISH), any(), any()))
-                .thenReturn(new PromotionStateMachine.TransitionResult(PromotionStatus.PUBLISHED, PromotionEvent.PUBLISH, any()));
+                .thenReturn(new PromotionStateMachine.TransitionResult(PromotionStatus.PUBLISHED, PromotionEvent.PUBLISH, user));
 
         // 3. Mock DB Update: Simulate 1 row updated
         when(promotionRepository.updateStateTransition(any(),any(),any(),any(),any(),any()))
@@ -119,7 +145,7 @@ public class PromotionServiceTest {
                 eq(promotionId),
                 eq(PromotionStatus.PUBLISHED),
                 eq(PromotionStatus.APPROVED),
-                eq(1),
+                eq(3),
                 isNull(),
                 eq(user)
         );
@@ -132,5 +158,6 @@ public class PromotionServiceTest {
         assertEquals(user, event.getActor());
         assertEquals(PromotionStatus.APPROVED, event.getOldPromotionDomain().getStatus());
         assertEquals(PromotionStatus.PUBLISHED, event.getNewPromotionDomain().getStatus());
+        assertEquals(4, event.getNewPromotionDomain().getVersion());
     }
 }

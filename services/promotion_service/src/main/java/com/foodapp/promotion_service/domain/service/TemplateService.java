@@ -8,7 +8,7 @@ import com.foodapp.promotion_service.domain.model.PromotionDomain;
 import com.foodapp.promotion_service.domain.model.PromotionRules;
 import com.foodapp.promotion_service.persistence.entity.DayTemplateEntity;
 import com.foodapp.promotion_service.persistence.repository.DayTemplateRepository;
-import com.foodapp.exception.TemplateNotFoundException;
+import com.foodapp.promotion_service.exception.TemplateNotFoundException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -29,6 +29,7 @@ public class TemplateService {
             PromotionRules ruleJson,
             String createdBy
     ) {
+        ruleJson.validate();
         DayTemplateDomain newTemplate = DayTemplateDomain.createNewTemplate(name, description, ruleJson, createdBy);
         repo.create(PromotionMapper.toEntity(newTemplate));
         return newTemplate;
@@ -36,6 +37,7 @@ public class TemplateService {
 
     @Transactional
     public DayTemplateDomain update(TemplateUpdateRequest request) {
+        if (request.getRuleJson() != null) request.getRuleJson().validate();
         if (!request.hasUpdate()) {
             throw new IllegalArgumentException("No fields to update");
         }
@@ -83,7 +85,7 @@ public class TemplateService {
     private DayTemplateDomain loadDomain(UUID id) {
         return PromotionMapper.toDomain(
                 repo.findById(id)
-                        .orElseThrow(() -> new RuntimeException("Template not found"))
+                        .orElseThrow(() -> new TemplateNotFoundException("Template not found: " + id))
         );
     }
     private DayTemplateEntity buildEntity(TemplateUpdateRequest request) {

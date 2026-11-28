@@ -22,7 +22,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 @SpringBootTest
 @Transactional
 @ActiveProfiles("test") // Ensures H2 or test-specific config is loaded
-class ExpanderTrackerRepositoryTest {
+class ExpanderTrackerRepositoryTest extends com.foodapp.promotion_expander.PostgresIntegrationTest {
 
     @Autowired
     private ExpanderTrackerRepository trackerRepository;
@@ -150,6 +150,8 @@ class ExpanderTrackerRepositoryTest {
                 .lastProcessedVersion(version)
                 .validStart(LocalDate.now())
                 .validEnd(LocalDate.now().plusDays(20))
+                .validStartTime(java.time.Instant.now())
+                .validEndTime(java.time.Instant.now().plusSeconds(20 * 86400))
                 .coveredUntil(null)
                 .status(status)
                 .rules(rules)

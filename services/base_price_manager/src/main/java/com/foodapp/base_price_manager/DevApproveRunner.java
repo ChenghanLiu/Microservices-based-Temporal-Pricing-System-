@@ -6,7 +6,7 @@ import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Component;
 
 @Component
-@Profile("dev")
+@Profile("manual-demo")
 public class DevApproveRunner implements CommandLineRunner {
 
     private final BasePriceRequestService service;

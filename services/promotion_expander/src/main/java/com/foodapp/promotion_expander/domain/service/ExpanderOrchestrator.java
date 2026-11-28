@@ -63,17 +63,20 @@ public class ExpanderOrchestrator {
             coveredUntil = validEnd.isBefore(horizonCap) ? validEnd : horizonCap;
         }
 
-        int isNewer = tracker.updateVersionIfNewer(domainToEntity(
+        ExpanderTrackerEntity trackerEntity = domainToEntity(
                 TrackerItem.builder()
                         .promotionId(event.getPromotionId())
                         .lastProcessedVersion(event.getVersion())
                         .startDate(validStart)
                         .endDate(validEnd)
                         .coverUntil(coveredUntil)
-                        .promotionStatus(PromotionStatus.ACTIVE)
+                        .promotionStatus("PUBLISHED".equals(event.getPromotionStatus()) ? PromotionStatus.ACTIVE : PromotionStatus.DELETED)
                         .rules(event.getRules())
                         .build()
-        ));
+        );
+        trackerEntity.setValidStartTime(event.getStartDateTime().toInstant());
+        trackerEntity.setValidEndTime(event.getEndDateTime().toInstant());
+        int isNewer = tracker.updateVersionIfNewer(trackerEntity);
 
         // Idempotent
         if (isNewer == 0) {
@@ -87,7 +90,9 @@ public class ExpanderOrchestrator {
 
         switch (action){
             case FULL_REBUILD -> executeRebuild(event, validStart, validEnd, coveredUntil);
-            case FAST_UPDATE -> executeFastUpdate(event);
+            // Each event carries the full definition. Rebuilding also recovers a missed
+            // initial publication and keeps the rolling coverage cursor accurate.
+            case FAST_UPDATE -> executeRebuild(event, validStart, validEnd, coveredUntil);
             case DELETE ->  executeDelete(event);
             case NO_OP -> log.info("Ignoring event: {}", event.getMessageId());
         }
@@ -149,7 +154,7 @@ public class ExpanderOrchestrator {
         }
 
         List<TimeSliceEntity> entities = timeSlices.stream()
-                .map(this::domainToEntity)
+                .map(slice -> domainToEntity(slice, event.getPromotionId(), event.getVersion()))
                 .toList();
 
         // Batch insert
@@ -186,11 +191,11 @@ public class ExpanderOrchestrator {
         log.info("Deleting expander event: {}", promotionId);
     }
 
-    private TimeSliceEntity domainToEntity(TimeSlice slice) {
+    private TimeSliceEntity domainToEntity(TimeSlice slice, UUID promotionId, int version) {
         return TimeSliceEntity.builder()
                 .id(UUID.randomUUID())
-                .promotionId(slice.getPromotionId())
-                .version(slice.getVersion())
+                .promotionId(promotionId)
+                .version(version)
                 .sliceDate(slice.getDate())
                 .startTime(slice.getStart())
                 .endTime(slice.getEnd())
@@ -209,6 +214,7 @@ public class ExpanderOrchestrator {
                 .validEnd(item.getEndDate())
                 .coveredUntil(item.getCoverUntil())
                 .status(item.getPromotionStatus())
+                .rules(item.getRules())
                 .build();
     }
 }

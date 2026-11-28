@@ -24,7 +24,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 @SpringBootTest
 // 2. Rollback transaction after test finishes (Clean DB)
 @Transactional
-class PromotionOutboxRepositoryTest {
+class PromotionOutboxRepositoryTest extends com.foodapp.promotion_service.PostgresIntegrationTest {
 
     @Autowired
     private PromotionOutboxRepository repository;

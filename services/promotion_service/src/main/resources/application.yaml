@@ -1,12 +1,12 @@
 spring:
   datasource:
-    url: jdbc:postgresql://localhost:5432/promotion_db
-    username: admin
-    password: promo123!
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/promotion_db}
+    username: ${DB_USERNAME:admin}
+    password: ${DB_PASSWORD}
     driver-class-name: org.postgresql.Driver
   kafka:
     # FIX: Change '9092' to 'localhost:9092'
-    bootstrap-servers: localhost:9092
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
 
 
     producer:
@@ -27,12 +27,6 @@ mybatis:
   configuration:
     map-underscore-to-camel-case: true
 
-flyway:
-  enabled: true
-  baseline-on-migrate: true
-  locations: classpath:db/migration
-  validate-on-migrate: false  # Set to false temporarily for repair
-
 server:
   port: 8901
 
@@ -49,3 +43,12 @@ app:
 
   kafka:
     topic: promotion-updates # Define topic name here
+
+jwt:
+  secret: ${JWT_SECRET}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus

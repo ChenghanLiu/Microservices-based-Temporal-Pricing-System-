@@ -7,6 +7,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.apache.kafka.clients.consumer.ConsumerConfig;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.apache.kafka.common.serialization.StringDeserializer;
+import org.apache.kafka.common.TopicPartition;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.kafka.KafkaProperties;
 import org.springframework.context.annotation.Bean;
@@ -68,8 +69,9 @@ public class KafkaConsumerConfig {
                     log.error("Moving message to DLQ. Topic: {}, Partition: {}, Offset: {}, Cause: {}",
                             record.topic(), record.partition(), record.offset(), ex.getMessage());
                     // Return null to let Spring use the default destination logic (original-topic + .DLT)
-                    return null;
+                    return new TopicPartition(record.topic() + ".DLT", record.partition());
                 });
+        recoverer.setFailIfSendResultIsError(true);
         // The Backoff: Retry 3 times, waiting 1 second between attempts
         FixedBackOff backOff = new FixedBackOff(1000L, 3);
         return new DefaultErrorHandler(recoverer, backOff);
